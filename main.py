@@ -51,15 +51,14 @@ def main():
     with open(summary_path, 'w') as f:
         f.write("# USWP Pedestrian Stability Experiment Results Summary\n\n")
         f.write("This report displays the results of running the USWP implementation pipeline ")
-        f.write("using simulated walking pattern Gait Energy Images (GEIs).\n\n")
+        f.write("using pedestrian Gait Energy Images (GEIs).\n\n")
         f.write("## Comparative Classification Accuracy\n\n")
-        f.write("| Model | Methodology | Simulated Acc (%) | Paper Acc (%) |\n")
+        f.write("| Model | Methodology | Ours Acc (%) | Paper Acc (%) |\n")
         f.write("|---|---|:---:|:---:|\n")
         
-        # Order matching paper table
         model_order = [
-            'Prototypical Networks', 'Matching Networks', 'Relation Networks',
-            'MobileNet', 'Vision Transformer', 'YOLOv8'
+            'Support Vector Machine (SVM)', 'MobileNet', 'Vision Transformer', 'YOLOv8',
+            'Prototypical Networks', 'Matching Networks', 'Relation Networks'
         ]
         
         for name in model_order:
@@ -68,7 +67,7 @@ def main():
                 f.write(f"| {name} | {data['method']} | {data['accuracy']:.2f}% | {data['paper_acc']:.2f}% |\n")
                 
         f.write("\n## Standard Classifiers Detailed Reports (Test Set)\n\n")
-        for name in ['MobileNet', 'Vision Transformer', 'YOLOv8']:
+        for name in ['Support Vector Machine (SVM)', 'MobileNet', 'Vision Transformer', 'YOLOv8']:
             if name in results:
                 f.write(f"### {name} Classification Report\n")
                 f.write("```\n")

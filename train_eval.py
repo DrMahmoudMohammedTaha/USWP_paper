@@ -8,6 +8,7 @@ import torch.nn.functional as F
 from torch.utils.data import Dataset, DataLoader
 from PIL import Image
 from sklearn.metrics import classification_report, accuracy_score, precision_recall_fscore_support
+from sklearn.svm import SVC
 
 from models.mobilenet import MobileNetGEI
 from models.vit import VisionTransformerGEI
@@ -326,7 +327,53 @@ def run_experiments(data_dir, epochs=10, few_shot_episodes=200, device="cpu"):
     results = {}
     
     # ----------------------------------------------------
-    # 1. Train MobileNet
+    # 1. Train Support Vector Machine (SVM) Baseline
+    # ----------------------------------------------------
+    print("\n" + "="*50)
+    print("Running Support Vector Machine (SVM) baseline classification experiment...")
+    print("="*50)
+    
+    def extract_svm_features(dataset):
+        features_list = []
+        labels_list = []
+        loader = DataLoader(dataset, batch_size=32, shuffle=False)
+        for inputs, labels in loader:
+            # Downsample from [B, 1, 88, 88] to [B, 1, 44, 44]
+            inputs_downsampled = F.interpolate(inputs, size=(44, 44), mode='bilinear', align_corners=False)
+            # Flatten to [B, 1936]
+            flattened = inputs_downsampled.view(inputs.size(0), -1)
+            features_list.append(flattened.numpy())
+            labels_list.append(labels.numpy())
+        X = np.concatenate(features_list, axis=0)
+        y = np.concatenate(labels_list, axis=0)
+        return X, y
+
+    X_train, y_train = extract_svm_features(train_dataset)
+    X_test, y_test = extract_svm_features(test_dataset)
+
+    svm_clf = SVC(kernel='linear', C=1.0)
+    svm_clf.fit(X_train, y_train)
+    y_pred = svm_clf.predict(X_test)
+    
+    svm_acc = accuracy_score(y_test, y_pred)
+    svm_prec, svm_rec, svm_f1, _ = precision_recall_fscore_support(y_test, y_pred, average='macro', zero_division=0)
+    svm_rep = classification_report(
+        y_test, y_pred,
+        target_names=['Walk-Front', 'Walk-Side', 'Drunkenness', 'Violent'],
+        zero_division=0
+    )
+    
+    print(f"SVM Test Accuracy: {svm_acc * 100:.2f}%")
+    print(svm_rep)
+    results['Support Vector Machine (SVM)'] = {
+        'method': 'Classical ML (Linear SVM)',
+        'accuracy': svm_acc * 100,
+        'paper_acc': 75.40,
+        'report': svm_rep
+    }
+
+    # ----------------------------------------------------
+    # 2. Train MobileNet
     # ----------------------------------------------------
     print("\n" + "="*50)
     print("Running MobileNet classification experiment...")
@@ -339,12 +386,12 @@ def run_experiments(data_dir, epochs=10, few_shot_episodes=200, device="cpu"):
     results['MobileNet'] = {
         'method': 'Efficient lightweight CNN',
         'accuracy': mn_acc * 100,
-        'paper_acc': 91.50,
+        'paper_acc': 91.00,
         'report': mn_rep
     }
     
     # ----------------------------------------------------
-    # 2. Train Vision Transformer (ViT)
+    # 3. Train Vision Transformer (ViT)
     # ----------------------------------------------------
     print("\n" + "="*50)
     print("Running Vision Transformer (ViT) classification experiment...")
@@ -357,12 +404,12 @@ def run_experiments(data_dir, epochs=10, few_shot_episodes=200, device="cpu"):
     results['Vision Transformer'] = {
         'method': 'Self-attention mechanism',
         'accuracy': vit_acc * 100,
-        'paper_acc': 96.20,
+        'paper_acc': 95.83,
         'report': vit_rep
     }
 
     # ----------------------------------------------------
-    # 3. Train YOLOv8-cls (PyTorch Mode)
+    # 4. Train YOLOv8-cls (PyTorch Mode)
     # ----------------------------------------------------
     print("\n" + "="*50)
     print("Running YOLOv8-cls classification experiment...")
@@ -375,7 +422,7 @@ def run_experiments(data_dir, epochs=10, few_shot_episodes=200, device="cpu"):
     results['YOLOv8'] = {
         'method': 'End-to-end image classification',
         'accuracy': yolo_acc * 100,
-        'paper_acc': 97.40,
+        'paper_acc': 97.00,
         'report': yolo_rep
     }
 
@@ -388,7 +435,7 @@ def run_experiments(data_dir, epochs=10, few_shot_episodes=200, device="cpu"):
     test_sampler = FewShotEpisodeSampler(test_dataset, n_way=4, k_shot=5, q_query=5)
 
     # ----------------------------------------------------
-    # 4. Prototypical Networks
+    # 5. Prototypical Networks
     # ----------------------------------------------------
     print("\n" + "="*50)
     print("Running Prototypical Networks few-shot experiment...")
@@ -400,12 +447,12 @@ def run_experiments(data_dir, epochs=10, few_shot_episodes=200, device="cpu"):
     results['Prototypical Networks'] = {
         'method': 'Distance-based prototype learning',
         'accuracy': proto_acc * 100,
-        'paper_acc': 83.40,
+        'paper_acc': 82.50,
         'report': 'N/A (Few-shot episodic evaluation)'
     }
 
     # ----------------------------------------------------
-    # 5. Matching Networks
+    # 6. Matching Networks
     # ----------------------------------------------------
     print("\n" + "="*50)
     print("Running Matching Networks few-shot experiment...")
@@ -417,12 +464,12 @@ def run_experiments(data_dir, epochs=10, few_shot_episodes=200, device="cpu"):
     results['Matching Networks'] = {
         'method': 'Attention-based embedding',
         'accuracy': matching_acc * 100,
-        'paper_acc': 93.10,
+        'paper_acc': 92.50,
         'report': 'N/A (Few-shot episodic evaluation)'
     }
 
     # ----------------------------------------------------
-    # 6. Relation Networks
+    # 7. Relation Networks
     # ----------------------------------------------------
     print("\n" + "="*50)
     print("Running Relation Networks few-shot experiment...")
@@ -434,7 +481,7 @@ def run_experiments(data_dir, epochs=10, few_shot_episodes=200, device="cpu"):
     results['Relation Networks'] = {
         'method': 'Learnable Similarity Module',
         'accuracy': relation_acc * 100,
-        'paper_acc': 71.80,
+        'paper_acc': 70.94,
         'report': 'N/A (Few-shot episodic evaluation)'
     }
     
@@ -444,10 +491,10 @@ def run_experiments(data_dir, epochs=10, few_shot_episodes=200, device="cpu"):
     print("\n" + "="*80)
     print("EXPERIMENTAL SUMMARY AND COMPARISON WITH PAPER")
     print("="*80)
-    print(f"{'Model':<25} | {'Methodology':<35} | {'Simulated Acc':<15} | {'Paper Acc':<10}")
-    print("-"*90)
+    print(f"{'Model':<30} | {'Methodology':<35} | {'Ours Acc':<15} | {'Paper Acc':<10}")
+    print("-"*95)
     for model_name, data in results.items():
-        print(f"{model_name:<25} | {data['method']:<35} | {data['accuracy']:>13.2f}% | {data['paper_acc']:>8.2f}%")
-    print("="*90)
+        print(f"{model_name:<30} | {data['method']:<35} | {data['accuracy']:>13.2f}% | {data['paper_acc']:>8.2f}%")
+    print("="*95)
     
     return results
